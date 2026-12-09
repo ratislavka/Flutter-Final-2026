@@ -1,73 +1,50 @@
 import 'package:travelapp/core/api/api_exception.dart';
 import 'package:travelapp/core/storage/secure_store.dart';
 import 'package:travelapp/features/auth/data/auth_repository.dart';
-import 'package:travelapp/features/auth/models/auth_user.dart';
 
-/// Deterministic [AuthRepository] for offline dev, tests, and `USE_FAKES=true`.
 class FakeAuthRepository implements AuthRepository {
-  final SecureStore? _secureStore;
+  final SecureStore? _store;
   final Duration _delay;
   bool _signedIn;
-
-  /// Optional exception thrown on the next auth call to test failure handling.
   ApiException? nextError;
 
-  /// Creates a [FakeAuthRepository], optionally persisting tokens in [secureStore].
   FakeAuthRepository({
-    this._secureStore,
-    bool initialSignedIn = false,
+    this._store,
+    this._signedIn = false,
     this._delay = Duration.zero,
-  }) : _signedIn = initialSignedIn;
+  });
 
-  Future<void> _simulateLatencyAndFailure() async {
+  @override
+  Future<void> signIn(String email, String password) async {
     if (_delay > Duration.zero) {
       await Future<void>.delayed(_delay);
     }
-    final error = nextError;
-    if (error != null) {
+    if (nextError != null) {
+      final err = nextError!;
       nextError = null;
-      throw error;
+      throw err;
     }
-  }
-
-  @override
-  Future<AuthUser> signIn({
-    required String email,
-    required String password,
-  }) async {
-    await _simulateLatencyAndFailure();
-    final trimmedEmail = email.trim();
-    if (trimmedEmail.isEmpty || password.isEmpty) {
+    if (email.trim().isEmpty || password.isEmpty) {
       throw const ClientException(400, 'Email and password are required.');
     }
-    final store = _secureStore;
-    if (store != null) {
-      await store.createLocalSessionToken(trimmedEmail);
+    if (_store != null) {
+      await _store.saveLocalSession(email);
     }
     _signedIn = true;
-    final namePart = trimmedEmail.split('@').first;
-    return AuthUser(
-      id: 'local-user-1',
-      email: trimmedEmail,
-      displayName: namePart.isEmpty ? 'Traveler' : namePart,
-    );
   }
 
   @override
   Future<void> signOut() async {
-    await _simulateLatencyAndFailure();
-    final store = _secureStore;
-    if (store != null) {
-      await store.deleteToken();
+    if (_store != null) {
+      await _store.deleteToken();
     }
     _signedIn = false;
   }
 
   @override
-  Future<bool> hasActiveSession() async {
-    final store = _secureStore;
-    if (store != null) {
-      return store.hasToken();
+  Future<bool> hasSession() async {
+    if (_store != null) {
+      return _store.hasToken();
     }
     return _signedIn;
   }

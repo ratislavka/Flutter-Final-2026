@@ -5,12 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:travelapp/core/api/api_exception.dart';
 import 'package:travelapp/features/auth/state/auth_notifier.dart';
 
-/// Sign-in screen storing the user's session token in secure storage.
 class LoginScreen extends StatefulWidget {
-  /// Optional callback invoked after a successful sign-in.
   final VoidCallback? onSignedIn;
 
-  /// Creates a [LoginScreen].
   const LoginScreen({super.key, this.onSignedIn});
 
   @override
@@ -18,14 +15,14 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
     super.dispose();
   }
 
@@ -38,119 +35,87 @@ class _LoginScreenState extends State<LoginScreen> {
         automaticallyImplyLeading: false,
         title: const Text('Sign In'),
       ),
-      body: _buildForm(notifier),
-    );
-  }
-
-  Widget _buildForm(AuthNotifier notifier) {
-    final error = notifier.error;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            ..._buildFields(),
-            if (error != null) ...<Widget>[
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage(error),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 20),
-            _buildSubmitButton(notifier.loading),
-          ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _buildFields(notifier),
+          ),
         ),
       ),
     );
   }
 
-  List<Widget> _buildFields() {
-    return <Widget>[
+  List<Widget> _buildFields(AuthNotifier notifier) {
+    final err = notifier.error;
+    return [
       TextFormField(
-        controller: _emailController,
+        controller: _emailCtrl,
         keyboardType: TextInputType.emailAddress,
         textInputAction: TextInputAction.next,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Email',
-          border: OutlineInputBorder(),
-        ),
-        validator: _validateEmail,
+        decoration: const InputDecoration(labelText: 'Email'),
+        validator: (v) {
+          final text = (v ?? '').trim();
+          return (text.isEmpty || !text.contains('@'))
+              ? 'Enter a valid email.'
+              : null;
+        },
       ),
       const SizedBox(height: 12),
       TextFormField(
-        controller: _passwordController,
+        controller: _passwordCtrl,
         obscureText: true,
         textInputAction: TextInputAction.done,
         onFieldSubmitted: (_) => unawaited(_submit()),
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Password',
-          border: OutlineInputBorder(),
+        decoration: const InputDecoration(labelText: 'Password'),
+        validator: (v) => (v ?? '').length < 6 ? 'Minimum 6 characters.' : null,
+      ),
+      if (err != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          _errorMessage(err),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
-        validator: _validatePassword,
+      ],
+      const SizedBox(height: 20),
+      FilledButton(
+        onPressed: notifier.loading ? null : () => unawaited(_submit()),
+        child: notifier.loading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Sign In'),
       ),
     ];
   }
 
-  Widget _buildSubmitButton(bool loading) {
-    return FilledButton(
-      onPressed: loading ? null : () => unawaited(_submit()),
-      child: loading
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Text('Sign In'),
-    );
-  }
-
-  String? _validateEmail(String? value) {
-    final trimmed = (value ?? '').trim();
-    if (trimmed.isEmpty || !trimmed.contains('@')) {
-      return 'Enter a valid email address.';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if ((value ?? '').length < 6) {
-      return 'Password must be at least 6 characters.';
-    }
-    return null;
-  }
-
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     final ok = await context.read<AuthNotifier>().signIn(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
+      _emailCtrl.text.trim(),
+      _passwordCtrl.text,
     );
-    if (!mounted || !ok) {
-      return;
-    }
-    final callback = widget.onSignedIn;
-    if (callback != null) {
-      callback();
+    if (!mounted || !ok) return;
+    if (widget.onSignedIn != null) {
+      widget.onSignedIn!();
     } else {
       await Navigator.of(context).pushReplacementNamed('/catalogue');
     }
   }
 
   String _errorMessage(ApiException error) => switch (error) {
-    NoConnectionException() => 'No internet connection. Please try again.',
+    NoConnectionException() => 'No internet connection.',
     UnauthorizedException(:final message) => message,
-    NotFoundException() => 'Authentication service was not found.',
+    NotFoundException() => 'Auth endpoint not found.',
     ClientException(:final message) => message,
-    ServerException(:final statusCode) =>
-      'Server error ($statusCode). Try again later.',
-    BadResponseException(:final message) => 'Invalid response: $message',
+    ServerException(:final statusCode) => 'Server error ($statusCode).',
+    BadResponseException(:final message) => 'Bad response: $message',
   };
 }
