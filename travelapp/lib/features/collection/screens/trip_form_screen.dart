@@ -7,15 +7,10 @@ import 'package:travelapp/features/collection/models/trip.dart';
 import 'package:travelapp/features/collection/models/trip_status.dart';
 import 'package:travelapp/features/collection/state/collection_notifier.dart';
 
-/// Shared create and edit form screen for a [Trip].
 class TripFormScreen extends StatefulWidget {
-  /// Existing trip to edit, or null when creating a new trip.
   final Trip? initialTrip;
-
-  /// Optional destination country prefilled from the catalogue detail screen.
   final String? initialCountry;
 
-  /// Creates a [TripFormScreen].
   const TripFormScreen({super.key, this.initialTrip, this.initialCountry});
 
   @override
@@ -23,56 +18,54 @@ class TripFormScreen extends StatefulWidget {
 }
 
 class _TripFormScreenState extends State<TripFormScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _formKey = GlobalKey<FormState>();
 
-  late final TextEditingController _countryController;
-  late final TextEditingController _startDateController;
-  late final TextEditingController _endDateController;
-  late final TextEditingController _budgetController;
-  late final TextEditingController _ratingController;
-  late final TextEditingController _notesController;
+  late final TextEditingController _countryCtrl;
+  late final TextEditingController _startCtrl;
+  late final TextEditingController _endCtrl;
+  late final TextEditingController _budgetCtrl;
+  late final TextEditingController _ratingCtrl;
+  late final TextEditingController _notesCtrl;
 
   DateTime? _startDate;
   DateTime? _endDate;
   late TripStatus _status;
   bool _dirty = false;
-  bool _allowPopWithoutPrompt = false;
-  String? _submitError;
+  bool _savedPop = false;
+  String? _errorText;
 
   @override
   void initState() {
     super.initState();
-    final initial = widget.initialTrip;
-    _startDate = initial?.startDate;
-    _endDate = initial?.endDate;
-    _status = initial?.status ?? TripStatus.planned;
+    final t = widget.initialTrip;
+    _startDate = t?.startDate;
+    _endDate = t?.endDate;
+    _status = t?.status ?? TripStatus.planned;
 
-    _countryController = TextEditingController(
-      text: initial?.country ?? widget.initialCountry ?? '',
+    _countryCtrl = TextEditingController(
+      text: t?.country ?? widget.initialCountry ?? '',
     );
-    _startDateController = TextEditingController(
-      text: _startDate == null ? '' : _formatDate(_startDate!),
+    _startCtrl = TextEditingController(
+      text: _startDate == null ? '' : _fmt(_startDate!),
     );
-    _endDateController = TextEditingController(
-      text: _endDate == null ? '' : _formatDate(_endDate!),
+    _endCtrl = TextEditingController(
+      text: _endDate == null ? '' : _fmt(_endDate!),
     );
-    _budgetController = TextEditingController(
-      text: initial == null ? '' : initial.budget.toStringAsFixed(0),
+    _budgetCtrl = TextEditingController(
+      text: t == null ? '' : t.budget.toStringAsFixed(0),
     );
-    _ratingController = TextEditingController(
-      text: initial == null ? '5' : '${initial.rating}',
-    );
-    _notesController = TextEditingController(text: initial?.notes ?? '');
+    _ratingCtrl = TextEditingController(text: t == null ? '5' : '${t.rating}');
+    _notesCtrl = TextEditingController(text: t?.notes ?? '');
   }
 
   @override
   void dispose() {
-    _countryController.dispose();
-    _startDateController.dispose();
-    _endDateController.dispose();
-    _budgetController.dispose();
-    _ratingController.dispose();
-    _notesController.dispose();
+    _countryCtrl.dispose();
+    _startCtrl.dispose();
+    _endCtrl.dispose();
+    _budgetCtrl.dispose();
+    _ratingCtrl.dispose();
+    _notesCtrl.dispose();
     super.dispose();
   }
 
@@ -81,245 +74,166 @@ class _TripFormScreenState extends State<TripFormScreen> {
     final saving = context.watch<CollectionNotifier>().saving;
 
     return PopScope(
-      canPop: !_dirty || _allowPopWithoutPrompt,
+      canPop: !_dirty || _savedPop,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          unawaited(_confirmDiscard());
-        }
+        if (!didPop) unawaited(_askDiscard());
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.initialTrip == null ? 'New Trip' : 'Edit Trip'),
         ),
-        body: _buildFormBody(saving),
-      ),
-    );
-  }
-
-  Widget _buildFormBody(bool saving) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            ..._buildTextFields(),
-            const SizedBox(height: 12),
-            ..._buildDateAndStatusFields(),
-            if (_submitError != null) ...<Widget>[
-              const SizedBox(height: 12),
-              Text(
-                _submitError!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 20),
-            _buildSaveButton(saving),
-          ],
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _buildFields(saving),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  List<Widget> _buildTextFields() {
-    return <Widget>[
+  List<Widget> _buildFields(bool saving) {
+    return [
       TextFormField(
-        controller: _countryController,
+        controller: _countryCtrl,
         textInputAction: TextInputAction.next,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Country',
-          border: OutlineInputBorder(),
-        ),
-        validator: _validateCountry,
-        onChanged: (_) => _markDirty(),
+        decoration: const InputDecoration(labelText: 'Country'),
+        validator: (v) =>
+            (v == null || v.trim().isEmpty) ? 'Country is required.' : null,
+        onChanged: (_) => setState(() => _dirty = true),
       ),
       const SizedBox(height: 12),
       TextFormField(
-        controller: _budgetController,
+        controller: _budgetCtrl,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: TextInputAction.next,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Budget (USD)',
-          border: OutlineInputBorder(),
-        ),
-        validator: _validateBudget,
-        onChanged: (_) => _markDirty(),
+        decoration: const InputDecoration(labelText: 'Budget'),
+        validator: (v) {
+          final n = double.tryParse((v ?? '').trim());
+          return (n == null || n <= 0) ? 'Enter budget > 0.' : null;
+        },
+        onChanged: (_) => setState(() => _dirty = true),
       ),
       const SizedBox(height: 12),
       TextFormField(
-        controller: _ratingController,
+        controller: _ratingCtrl,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next,
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Rating (1-5)',
-          border: OutlineInputBorder(),
-        ),
-        validator: _validateRating,
-        onChanged: (_) => _markDirty(),
+        decoration: const InputDecoration(labelText: 'Rating (1-5)'),
+        validator: (v) {
+          final n = int.tryParse((v ?? '').trim());
+          return (n == null || n < 1 || n > 5) ? 'Enter 1 to 5.' : null;
+        },
+        onChanged: (_) => setState(() => _dirty = true),
       ),
       const SizedBox(height: 12),
       TextFormField(
-        controller: _notesController,
-        maxLines: 3,
-        textInputAction: TextInputAction.done,
-        onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        decoration: const InputDecoration(
-          labelText: 'Notes (optional)',
-          border: OutlineInputBorder(),
-        ),
-        onChanged: (_) => _markDirty(),
-      ),
-    ];
-  }
-
-  List<Widget> _buildDateAndStatusFields() {
-    return <Widget>[
-      TextFormField(
-        controller: _startDateController,
+        controller: _startCtrl,
         readOnly: true,
-        onTap: () => unawaited(_pickDate(isStart: true)),
-        decoration: const InputDecoration(
-          labelText: 'Start date',
-          border: OutlineInputBorder(),
-          suffixIcon: Icon(Icons.calendar_today_outlined),
-        ),
-        validator: (_) => _startDate == null ? 'Select a start date.' : null,
+        onTap: () => unawaited(_pickDate(true)),
+        decoration: const InputDecoration(labelText: 'Start date'),
+        validator: (_) => _startDate == null ? 'Pick start date.' : null,
       ),
       const SizedBox(height: 12),
       TextFormField(
-        controller: _endDateController,
+        controller: _endCtrl,
         readOnly: true,
-        onTap: () => unawaited(_pickDate(isStart: false)),
-        decoration: const InputDecoration(
-          labelText: 'End date',
-          border: OutlineInputBorder(),
-          suffixIcon: Icon(Icons.calendar_today_outlined),
-        ),
-        validator: _validateEndDate,
+        onTap: () => unawaited(_pickDate(false)),
+        decoration: const InputDecoration(labelText: 'End date'),
+        validator: (_) {
+          if (_endDate == null) return 'Pick end date.';
+          if (_startDate != null && _endDate!.isBefore(_startDate!)) {
+            return 'End date must be after start date.';
+          }
+          return null;
+        },
       ),
       const SizedBox(height: 12),
       DropdownButtonFormField<TripStatus>(
         initialValue: _status,
-        decoration: const InputDecoration(
-          labelText: 'Status',
-          border: OutlineInputBorder(),
-        ),
+        decoration: const InputDecoration(labelText: 'Status'),
         items: TripStatus.values
-            .map(
-              (status) => DropdownMenuItem<TripStatus>(
-                value: status,
-                child: Text(status.label),
-              ),
-            )
-            .toList(growable: false),
-        onChanged: (value) {
-          if (value == null) {
-            return;
+            .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+            .toList(),
+        onChanged: (v) {
+          if (v != null) {
+            setState(() {
+              _status = v;
+              _dirty = true;
+            });
           }
-          setState(() {
-            _status = value;
-            _dirty = true;
-          });
         },
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        controller: _notesCtrl,
+        maxLines: 3,
+        textInputAction: TextInputAction.done,
+        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+        decoration: const InputDecoration(labelText: 'Notes'),
+        onChanged: (_) => setState(() => _dirty = true),
+      ),
+      if (_errorText != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          _errorText!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ],
+      const SizedBox(height: 20),
+      FilledButton(
+        onPressed: saving ? null : () => unawaited(_save()),
+        child: saving
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Save'),
       ),
     ];
   }
 
-  Widget _buildSaveButton(bool saving) {
-    return FilledButton(
-      onPressed: saving ? null : () => unawaited(_submit()),
-      child: saving
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Text(widget.initialTrip == null ? 'Save Trip' : 'Save Changes'),
-    );
-  }
-
-  String? _validateCountry(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Country is required.';
-    }
-    return null;
-  }
-
-  String? _validateBudget(String? value) {
-    final parsed = double.tryParse((value ?? '').trim());
-    if (parsed == null || parsed <= 0) {
-      return 'Enter a budget greater than 0.';
-    }
-    return null;
-  }
-
-  String? _validateRating(String? value) {
-    final parsed = int.tryParse((value ?? '').trim());
-    if (parsed == null || parsed < 1 || parsed > 5) {
-      return 'Enter a rating between 1 and 5.';
-    }
-    return null;
-  }
-
-  String? _validateEndDate(String? _) {
-    if (_endDate == null) {
-      return 'Select an end date.';
-    }
-    if (_startDate != null && _endDate!.isBefore(_startDate!)) {
-      return 'End date must be on or after start date.';
-    }
-    return null;
-  }
-
-  void _markDirty() {
-    if (!_dirty) {
-      setState(() {
-        _dirty = true;
-      });
-    }
-  }
-
-  Future<void> _pickDate({required bool isStart}) async {
+  Future<void> _pickDate(bool isStart) async {
     final now = DateTime.now();
-    final initial = isStart
-        ? (_startDate ?? now)
-        : (_endDate ?? _startDate ?? now);
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
+      initialDate: isStart
+          ? (_startDate ?? now)
+          : (_endDate ?? _startDate ?? now),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (!mounted || picked == null) {
-      return;
-    }
+    if (!mounted || picked == null) return;
     setState(() {
       if (isStart) {
         _startDate = picked;
-        _startDateController.text = _formatDate(picked);
+        _startCtrl.text = _fmt(picked);
       } else {
         _endDate = picked;
-        _endDateController.text = _formatDate(picked);
+        _endCtrl.text = _fmt(picked);
       }
       _dirty = true;
     });
   }
 
-  Future<void> _confirmDiscard() async {
+  Future<void> _askDiscard() async {
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Discard changes?'),
-        content: const Text('You have unsaved changes on this trip.'),
-        actions: <Widget>[
+        actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Keep editing'),
+            child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -329,76 +243,54 @@ class _TripFormScreenState extends State<TripFormScreen> {
       ),
     );
     if (discard == true && mounted) {
-      setState(() {
-        _allowPopWithoutPrompt = true;
-      });
+      setState(() => _savedPop = true);
       Navigator.of(context).pop();
     }
   }
 
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-    final startDate = _startDate;
-    final endDate = _endDate;
-    if (startDate == null || endDate == null) {
-      return;
-    }
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_startDate == null || _endDate == null) return;
 
-    setState(() {
-      _submitError = null;
-    });
+    setState(() => _errorText = null);
 
-    final notesText = _notesController.text.trim();
-    final candidate = Trip(
+    final notes = _notesCtrl.text.trim();
+    final trip = Trip(
       id: widget.initialTrip?.id ?? '',
-      country: _countryController.text.trim(),
-      startDate: startDate,
-      endDate: endDate,
-      budget: double.parse(_budgetController.text.trim()),
-      notes: notesText.isEmpty ? null : notesText,
-      rating: int.parse(_ratingController.text.trim()),
+      country: _countryCtrl.text.trim(),
+      startDate: _startDate!,
+      endDate: _endDate!,
+      budget: double.parse(_budgetCtrl.text.trim()),
+      notes: notes.isEmpty ? null : notes,
+      rating: int.parse(_ratingCtrl.text.trim()),
       status: _status,
     );
 
     final notifier = context.read<CollectionNotifier>();
-    final result = widget.initialTrip == null
-        ? await notifier.createTrip(candidate)
-        : await notifier.updateTrip(candidate);
+    final res = widget.initialTrip == null
+        ? await notifier.createTrip(trip)
+        : await notifier.updateTrip(trip);
 
-    if (!mounted) {
+    if (!mounted) return;
+    if (res.error != null) {
+      setState(() => _errorText = _errorMessage(res.error!));
       return;
     }
-    final error = result.error;
-    if (error != null) {
-      setState(() {
-        _submitError = _errorMessage(error);
-      });
-      return;
-    }
-    final saved = result.trip;
-    if (saved == null) {
-      return;
-    }
-    _allowPopWithoutPrompt = true;
-    Navigator.of(context).pop(saved);
+    if (res.trip == null) return;
+    _savedPop = true;
+    Navigator.of(context).pop(res.trip);
   }
 
-  String _formatDate(DateTime date) {
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '${date.year}-$month-$day';
-  }
+  String _fmt(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   String _errorMessage(ApiException error) => switch (error) {
-    NoConnectionException() => 'No internet connection. Could not save trip.',
-    UnauthorizedException() => 'Session expired. Please sign in again.',
-    NotFoundException() => 'Trip no longer exists on the server.',
+    NoConnectionException() => 'No internet connection.',
+    UnauthorizedException() => 'Session expired.',
+    NotFoundException() => 'Trip not found.',
     ClientException(:final statusCode, :final message) =>
-      'Could not save ($statusCode): $message',
-    ServerException(:final statusCode) =>
-      'Server error ($statusCode). Try again shortly.',
-    BadResponseException(:final message) => 'Invalid response: $message',
+      'Error $statusCode: $message',
+    ServerException(:final statusCode) => 'Server error ($statusCode).',
+    BadResponseException(:final message) => 'Bad response: $message',
   };
 }
