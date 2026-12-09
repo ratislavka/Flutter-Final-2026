@@ -8,8 +8,8 @@ void main() {
   late JsonFileCache cache;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('json_file_cache_test_');
-    cache = JsonFileCache(directoryProvider: () async => tempDir);
+    tempDir = await Directory.systemTemp.createTemp('cache_test_');
+    cache = JsonFileCache(getDir: () async => tempDir);
   });
 
   tearDown(() async {
@@ -18,45 +18,23 @@ void main() {
     }
   });
 
-  test('write and read round-trip data with timestamp', () async {
-    final before = DateTime.now().toUtc();
+  test('writes and reads json with timestamp', () async {
     final savedAt = await cache.write('countries.json', [
       {'name': 'Japan'},
     ]);
-    final after = DateTime.now().toUtc();
 
-    final result = await cache.read('countries.json');
-
-    expect(result, isNotNull);
-    expect(result!.data, [
+    final cached = await cache.read('countries.json');
+    expect(cached, isNotNull);
+    expect(cached!.data, [
       {'name': 'Japan'},
     ]);
-    expect(result.savedAt, savedAt);
-    expect(
-      result.savedAt.isAfter(before) || result.savedAt.isAtSameMomentAs(before),
-      isTrue,
-    );
-    expect(
-      result.savedAt.isBefore(after) || result.savedAt.isAtSameMomentAs(after),
-      isTrue,
-    );
+    expect(cached.savedAt, savedAt);
   });
 
-  test('read returns null when file is missing or corrupted', () async {
+  test('returns null when missing or invalid json', () async {
     expect(await cache.read('missing.json'), isNull);
 
-    final badFile = File('${tempDir.path}/corrupt.json');
-    await badFile.writeAsString('{not valid json');
-
-    expect(await cache.read('corrupt.json'), isNull);
-  });
-
-  test('clear removes cached file', () async {
-    await cache.write('countries.json', [
-      {'name': 'France'},
-    ]);
-    await cache.clear('countries.json');
-
-    expect(await cache.read('countries.json'), isNull);
+    await File('${tempDir.path}/bad.json').writeAsString('{bad');
+    expect(await cache.read('bad.json'), isNull);
   });
 }

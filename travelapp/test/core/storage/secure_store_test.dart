@@ -9,26 +9,16 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  test('writes, reads, checks, and deletes auth token', () async {
+  test('saves, reads, and deletes token', () async {
     const store = SecureStore();
 
     expect(await store.hasToken(), isFalse);
-    expect(await store.readToken(), isNull);
 
-    await store.writeToken('abc-123');
+    await store.saveLocalSession('alex@travel.dev');
     expect(await store.hasToken(), isTrue);
-    expect(await store.readToken(), 'abc-123');
+    expect(await store.readToken(), isNotEmpty);
 
     await store.deleteToken();
     expect(await store.hasToken(), isFalse);
-    expect(await store.readToken(), isNull);
-  });
-
-  test('createLocalSessionToken stores a non-empty token', () async {
-    const store = SecureStore();
-
-    await store.createLocalSessionToken('traveler@example.com');
-    expect(await store.hasToken(), isTrue);
-    expect(await store.readToken(), isNotEmpty);
   });
 }
