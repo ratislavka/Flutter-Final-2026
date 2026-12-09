@@ -2,6 +2,7 @@
   "ENV": "prod",
   "CATALOGUE_API_HOST": "api.restcountries.com",
   "CATALOGUE_API_BASE_PATH": "countries/v5",
+  "REST_COUNTRIES_API_KEY": "rc_live_f587aad21e77483daa1c6ec4af5ce13f",
   "COLLECTION_API_HOST": "6b198c12024dcaf4a4c26239.mockapi.io",
   "COLLECTION_API_BASE_PATH": "api/v1",
   "USE_FAKES": false
