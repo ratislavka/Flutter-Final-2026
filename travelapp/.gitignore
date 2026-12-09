@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Release signing (R40)
+key.properties
+android/key.properties
+*.jks
+*.keystore
+
+# Ensure pubspec.lock is committed despite parent *.lock rule (R33)
+!pubspec.lock
