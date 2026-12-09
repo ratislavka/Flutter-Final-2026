@@ -1,0 +1,8 @@
+{
+  "ENV": "prod",
+  "CATALOGUE_API_HOST": "api.restcountries.com",
+  "CATALOGUE_API_BASE_PATH": "countries/v5",
+  "COLLECTION_API_HOST": "6b198c12024dcaf4a4c26239.mockapi.io",
+  "COLLECTION_API_BASE_PATH": "api/v1",
+  "USE_FAKES": false
+}

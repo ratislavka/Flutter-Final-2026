@@ -25,11 +25,8 @@ class HttpTripRepository implements TripRepository {
 
   @override
   Future<Trip> create(Trip trip) async {
-    final data = await _client.post(
-      '/trips',
-      body: trip.toJson(),
-      expectedStatus: 201,
-    );
+    final body = trip.toJson()..remove('id');
+    final data = await _client.post('/trips', body: body, expectedStatus: 201);
     return _parseTrip(data);
   }
 
