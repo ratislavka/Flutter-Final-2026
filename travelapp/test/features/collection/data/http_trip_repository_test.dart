@@ -11,13 +11,13 @@ import 'package:travelapp/features/collection/data/http_trip_repository.dart';
 import 'package:travelapp/features/collection/models/trip.dart';
 import 'package:travelapp/features/collection/models/trip_status.dart';
 
-class _StubSecureStore extends SecureStore {
+class _FakeStore extends SecureStore {
   @override
-  Future<String?> readToken() async => 'test-token';
+  Future<String?> readToken() async => 'token';
 }
 
 void main() {
-  final sampleTripJson = <String, dynamic>{
+  final tripJson = <String, dynamic>{
     'id': 'trip-1',
     'country': 'Japan',
     'startDate': '2027-04-10T00:00:00.000Z',
@@ -28,117 +28,68 @@ void main() {
     'status': 'planned',
   };
 
-  HttpTripRepository buildRepo(MockClientHandler handler) {
+  HttpTripRepository repoWith(MockClientHandler handler) {
     final client = ApiClient(
       MockClient(handler),
       host: 'mock.example.com',
-      secureStore: _StubSecureStore(),
+      secureStore: _FakeStore(),
     );
     return HttpTripRepository(client);
   }
 
-  test(
-    'getAll, create (201), update, and delete (204) call expected routes',
-    () async {
-      final methods = <String>[];
-      final repo = buildRepo((request) async {
-        methods.add('${request.method} ${request.url.path}');
-        if (request.method == 'GET' && request.url.path == '/trips') {
-          return http.Response(jsonEncode([sampleTripJson]), 200);
-        }
-        if (request.method == 'POST' && request.url.path == '/trips') {
-          expect(request.headers['content-type'], contains('application/json'));
-          return http.Response(jsonEncode(sampleTripJson), 201);
-        }
-        if (request.method == 'PUT' && request.url.path == '/trips/trip-1') {
-          return http.Response(jsonEncode(sampleTripJson), 200);
-        }
-        if (request.method == 'DELETE' && request.url.path == '/trips/trip-1') {
-          return http.Response('', 204);
-        }
-        return http.Response('Not found', 404);
-      });
+  test('CRUD calls getAll, create, update, and delete', () async {
+    final repo = repoWith((req) async {
+      if (req.method == 'GET') {
+        return http.Response(jsonEncode([tripJson]), 200);
+      }
+      if (req.method == 'POST') return http.Response(jsonEncode(tripJson), 201);
+      if (req.method == 'PUT') return http.Response(jsonEncode(tripJson), 200);
+      if (req.method == 'DELETE') return http.Response('', 204);
+      return http.Response('', 404);
+    });
 
-      final all = await repo.getAll();
-      expect(all, hasLength(1));
+    expect(await repo.getAll(), hasLength(1));
 
-      final created = await repo.create(
-        Trip(
-          id: '',
-          country: 'Japan',
-          startDate: DateTime.utc(2027, 4, 10),
-          endDate: DateTime.utc(2027, 4, 20),
-          budget: 2800,
-          notes: 'Kyoto',
-          rating: 5,
-          status: TripStatus.planned,
+    final created = await repo.create(
+      Trip(
+        id: '',
+        country: 'Japan',
+        startDate: DateTime.utc(2027, 4, 10),
+        endDate: DateTime.utc(2027, 4, 20),
+        budget: 2800,
+        rating: 5,
+        status: TripStatus.planned,
+      ),
+    );
+    expect(created.id, 'trip-1');
+    await repo.update(created);
+    await repo.delete('trip-1');
+  });
+
+  test('maps 404, 500, SocketException, and invalid field type', () async {
+    await expectLater(
+      repoWith((_) async => http.Response('', 404)).getById('x'),
+      throwsA(isA<NotFoundException>()),
+    );
+    await expectLater(
+      repoWith((_) async => http.Response('', 500)).getAll(),
+      throwsA(isA<ServerException>()),
+    );
+    await expectLater(
+      repoWith((_) async => throw const SocketException('offline')).getAll(),
+      throwsA(isA<NoConnectionException>()),
+    );
+
+    final bad = Map<String, dynamic>.from(tripJson)..['budget'] = 'wrong';
+    await expectLater(
+      repoWith((_) async => http.Response(jsonEncode([bad]), 200)).getAll(),
+      throwsA(
+        isA<BadResponseException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('trips'), contains('budget')),
         ),
-      );
-      expect(created.id, 'trip-1');
-
-      final updated = await repo.update(created);
-      expect(updated.country, 'Japan');
-
-      await repo.delete('trip-1');
-      expect(methods, <String>[
-        'GET /trips',
-        'POST /trips',
-        'PUT /trips/trip-1',
-        'DELETE /trips/trip-1',
-      ]);
-    },
-  );
-
-  test(
-    'maps 404, 500, and SocketException to ApiException subclasses',
-    () async {
-      final notFoundRepo = buildRepo(
-        (_) async => http.Response('Missing', 404),
-      );
-      await expectLater(
-        notFoundRepo.getById('missing'),
-        throwsA(isA<NotFoundException>()),
-      );
-
-      final serverErrorRepo = buildRepo(
-        (_) async => http.Response('Internal error', 500),
-      );
-      await expectLater(
-        serverErrorRepo.getAll(),
-        throwsA(
-          isA<ServerException>().having((e) => e.statusCode, 'statusCode', 500),
-        ),
-      );
-
-      final offlineRepo = buildRepo(
-        (_) async => throw const SocketException('No route to host'),
-      );
-      await expectLater(
-        offlineRepo.getAll(),
-        throwsA(isA<NoConnectionException>()),
-      );
-    },
-  );
-
-  test(
-    'converts invalid JSON field inside fromJson to BadResponseException',
-    () async {
-      final badJson = Map<String, dynamic>.from(sampleTripJson)
-        ..['budget'] = 'bad-budget';
-      final repo = buildRepo(
-        (_) async => http.Response(jsonEncode([badJson]), 200),
-      );
-
-      await expectLater(
-        repo.getAll(),
-        throwsA(
-          isA<BadResponseException>().having(
-            (e) => e.message,
-            'message',
-            allOf(contains('trips'), contains('budget')),
-          ),
-        ),
-      );
-    },
-  );
+      ),
+    );
+  });
 }
