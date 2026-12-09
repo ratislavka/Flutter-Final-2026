@@ -1,27 +1,22 @@
-/// Planning lifecycle status for a saved travel trip.
 enum TripStatus {
   planned('planned', 'Planned'),
   booked('booked', 'Booked'),
   completed('completed', 'Completed');
 
-  /// Serialized JSON key.
-  final String wireValue;
-
-  /// Human-readable label shown in the UI.
+  final String value;
   final String label;
 
-  const TripStatus(this.wireValue, this.label);
+  const TripStatus(this.value, this.label);
 
-  /// Parses a JSON value into a [TripStatus], throwing [FormatException] if invalid.
   static TripStatus fromJson(Object? raw) {
     if (raw is! String) {
-      throw const FormatException('field "status": expected String');
+      throw const FormatException('status');
     }
-    for (final status in values) {
-      if (status.wireValue == raw) {
-        return status;
+    for (final item in values) {
+      if (item.value == raw) {
+        return item;
       }
     }
-    throw FormatException('field "status": unknown status "$raw"');
+    throw FormatException('status: $raw');
   }
 }
