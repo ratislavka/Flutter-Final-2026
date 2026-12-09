@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:travelapp/core/api/api_exception.dart';
+import 'package:travelapp/core/app_routes.dart';
 import 'package:travelapp/features/auth/state/auth_notifier.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -107,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (onSignedIn != null) {
       onSignedIn();
     } else {
-      await Navigator.of(context).pushReplacementNamed('/catalogue');
+      await Navigator.of(context).pushReplacementNamed(AppRoutes.catalogue);
     }
   }
 

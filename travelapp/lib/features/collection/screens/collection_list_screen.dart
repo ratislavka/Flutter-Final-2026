@@ -10,6 +10,7 @@ import 'package:travelapp/features/collection/models/trip.dart';
 import 'package:travelapp/features/collection/screens/trip_form_screen.dart';
 import 'package:travelapp/features/collection/state/collection_notifier.dart';
 import 'package:travelapp/features/collection/widgets/collection_count_badge.dart';
+import 'package:travelapp/features/settings/state/settings_notifier.dart';
 
 class CollectionListScreen extends StatefulWidget {
   const CollectionListScreen({super.key});
@@ -36,6 +37,8 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
   @override
   Widget build(BuildContext context) {
     final notifier = context.watch<CollectionNotifier>();
+    final defaultFilter =
+        context.watch<SettingsNotifier?>()?.defaultFilter ?? 'all';
 
     return Scaffold(
       appBar: AppBar(
@@ -47,7 +50,7 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
           ),
         ],
       ),
-      body: _buildBody(notifier),
+      body: _buildBody(notifier, defaultFilter),
       floatingActionButton: FloatingActionButton(
         onPressed: () => unawaited(_openForm()),
         child: const Icon(Icons.add),
@@ -55,7 +58,7 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
     );
   }
 
-  Widget _buildBody(CollectionNotifier notifier) {
+  Widget _buildBody(CollectionNotifier notifier, String defaultFilter) {
     final err = notifier.error;
     if (notifier.loading && notifier.items.isEmpty) {
       return const LoadingView(message: 'Loading trips...');
@@ -67,20 +70,32 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
             unawaited(context.read<CollectionNotifier>().loadTrips()),
       );
     }
-    if (notifier.items.isEmpty) {
+    final visibleItems = defaultFilter == 'all'
+        ? notifier.items
+        : notifier.items
+              .where((trip) => trip.status.value == defaultFilter)
+              .toList();
+    if (visibleItems.isEmpty) {
+      final hasTrips = notifier.items.isNotEmpty;
       return EmptyView(
-        message: 'No trips planned yet.',
-        actionLabel: 'Add trip',
-        onAction: () => unawaited(_openForm()),
+        message: hasTrips
+            ? 'No trips match the default filter.'
+            : 'No trips planned yet.',
+        actionLabel: hasTrips ? 'Show all trips' : 'Add trip',
+        onAction: hasTrips
+            ? () => unawaited(
+                context.read<SettingsNotifier>().setDefaultFilter('all'),
+              )
+            : () => unawaited(_openForm()),
       );
     }
     return RefreshIndicator(
       onRefresh: () => context.read<CollectionNotifier>().loadTrips(),
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: notifier.items.length,
+        itemCount: visibleItems.length,
         itemBuilder: (context, index) =>
-            _buildRow(notifier.items[index], notifier),
+            _buildRow(visibleItems[index], notifier),
       ),
     );
   }
