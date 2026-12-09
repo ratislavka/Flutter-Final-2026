@@ -52,6 +52,7 @@ key.properties
 android/key.properties
 *.jks
 *.keystore
+*local.json
 
 # Ensure pubspec.lock is committed despite parent *.lock rule (R33)
 !pubspec.lock
