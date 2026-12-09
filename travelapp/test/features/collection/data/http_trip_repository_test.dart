@@ -42,7 +42,10 @@ void main() {
       if (req.method == 'GET') {
         return http.Response(jsonEncode([tripJson]), 200);
       }
-      if (req.method == 'POST') return http.Response(jsonEncode(tripJson), 201);
+      if (req.method == 'POST') {
+        expect(jsonDecode(req.body), isNot(contains('id')));
+        return http.Response(jsonEncode(tripJson), 201);
+      }
       if (req.method == 'PUT') return http.Response(jsonEncode(tripJson), 200);
       if (req.method == 'DELETE') return http.Response('', 204);
       return http.Response('', 404);
