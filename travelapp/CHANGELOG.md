@@ -7,6 +7,7 @@
 - Enforced HTTP `401` session expiration redirecting back to `LoginScreen`, `F10` error messages with `log()` on `BadResponseException`, and inline collection refresh error banners.
 - Added 600 px `LayoutBuilder` responsiveness on `CollectionListScreen` and `TripDetailScreen`, large-font-scaled grid extents, and photo removal confirmation dialogs.
 - Enabled `unawaited_futures` and `avoid_print` lints, removed unguarded `!` assertions, and expanded test coverage to 45 offline tests (including auth gate, settings, and trip detail widget tests).
+- App icon & splash.
 
 ## [1.0.3] — First GitHub Release
 
