@@ -53,6 +53,13 @@ class _LoginScreenState extends State<LoginScreen> {
   List<Widget> _buildFields(AuthNotifier notifier) {
     final err = notifier.error;
     return [
+      Text('Travel Planner', style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 6),
+      Text(
+        'Explore countries offline-first and plan trips against your dates and budget.',
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      const SizedBox(height: 20),
       TextFormField(
         controller: _emailCtrl,
         keyboardType: TextInputType.emailAddress,
@@ -115,9 +122,9 @@ class _LoginScreenState extends State<LoginScreen> {
   String _errorMessage(ApiException error) => switch (error) {
     NoConnectionException() => 'No internet connection.',
     UnauthorizedException(:final message) => message,
-    NotFoundException() => 'Auth endpoint not found.',
+    NotFoundException() => 'This resource is gone — go back and retry.',
     ClientException(:final message) => message,
     ServerException(:final statusCode) => 'Server error ($statusCode).',
-    BadResponseException(:final message) => 'Bad response: $message',
+    BadResponseException() => 'Unexpected server response. Please try again.',
   };
 }

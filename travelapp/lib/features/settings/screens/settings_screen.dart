@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
@@ -20,6 +21,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _photoService = ProfilePhotoService();
   bool _signingOut = false;
+  bool _pickingPhoto = false;
 
   @override
   Widget build(BuildContext context) {
@@ -36,46 +38,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: settings.darkMode,
             onChanged: (value) => unawaited(_setDarkMode(value)),
           ),
-          ListTile(
-            title: const Text('Default trip filter'),
-            subtitle: const Text('Used when opening your collection'),
-            trailing: DropdownButton<String>(
-              value: settings.defaultFilter,
-              items: const [
-                DropdownMenuItem(value: 'all', child: Text('All')),
-                DropdownMenuItem(value: 'planned', child: Text('Planned')),
-                DropdownMenuItem(value: 'booked', child: Text('Booked')),
-                DropdownMenuItem(value: 'completed', child: Text('Completed')),
-              ],
-              onChanged: (value) {
-                if (value != null) unawaited(_setFilter(value));
-              },
-            ),
-          ),
+          _defaultFilterTile(settings),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('About this app'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).pushNamed(AppRoutes.about),
+            onTap: () =>
+                unawaited(Navigator.of(context).pushNamed(AppRoutes.about)),
           ),
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Sign out'),
-            enabled: !_signingOut,
-            trailing: _signingOut
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : null,
-            onTap: _signingOut ? null : () => unawaited(_signOut()),
-          ),
+          _signOutTile(),
         ],
       ),
     );
   }
+
+  Widget _defaultFilterTile(SettingsNotifier settings) => ListTile(
+    title: const Text('Default trip filter'),
+    subtitle: const Text('Used when opening your collection'),
+    trailing: DropdownButton<String>(
+      value: settings.defaultFilter,
+      items: const [
+        DropdownMenuItem(value: 'all', child: Text('All')),
+        DropdownMenuItem(value: 'planned', child: Text('Planned')),
+        DropdownMenuItem(value: 'booked', child: Text('Booked')),
+        DropdownMenuItem(value: 'completed', child: Text('Completed')),
+      ],
+      onChanged: (value) {
+        if (value != null) unawaited(_setFilter(value));
+      },
+    ),
+  );
+
+  Widget _signOutTile() => ListTile(
+    leading: const Icon(Icons.logout),
+    title: const Text('Sign out'),
+    enabled: !_signingOut,
+    trailing: _signingOut
+        ? const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : null,
+    onTap: _signingOut ? null : () => unawaited(_signOut()),
+  );
 
   Widget _profilePhoto(SettingsNotifier settings) {
     final path = settings.profilePhotoPath;
@@ -103,13 +110,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Expanded(child: Text('Profile photo')),
             IconButton(
               tooltip: 'Choose a photo',
-              onPressed: () => unawaited(_choosePhoto()),
-              icon: const Icon(Icons.photo_camera_outlined),
+              onPressed: _pickingPhoto ? null : () => unawaited(_choosePhoto()),
+              icon: _pickingPhoto
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.photo_camera_outlined),
             ),
             if (path != null)
               IconButton(
                 tooltip: 'Remove photo',
-                onPressed: () => unawaited(_clearPhoto()),
+                onPressed: _pickingPhoto
+                    ? null
+                    : () => unawaited(_clearPhoto()),
                 icon: const Icon(Icons.delete_outline),
               ),
           ],
@@ -141,26 +156,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (!mounted || source == null) return;
 
-    final result = await _photoService.pickImage(source);
-    if (!mounted) return;
-    switch (result.status) {
-      case PhotoPickStatus.cancelled:
-        return;
-      case PhotoPickStatus.denied:
-        _showMessage('Permission denied. Allow access to choose a photo.');
-        return;
-      case PhotoPickStatus.permanentlyDenied:
-        await _showPermissionSettingsDialog();
-        return;
-      case PhotoPickStatus.picked:
-        final path = result.path;
-        if (path == null) {
-          _showMessage('The photo picker returned no image.');
+    setState(() => _pickingPhoto = true);
+    try {
+      final result = await _photoService.pickImage(source);
+      if (!mounted) return;
+      switch (result.status) {
+        case PhotoPickStatus.cancelled:
           return;
-        }
-        await _runSettingAction(
-          () => context.read<SettingsNotifier>().saveProfilePhoto(path),
-        );
+        case PhotoPickStatus.denied:
+          _showMessage('Permission denied. Allow access to choose a photo.');
+          return;
+        case PhotoPickStatus.permanentlyDenied:
+          await _showPermissionSettingsDialog();
+          return;
+        case PhotoPickStatus.picked:
+          final path = result.path;
+          if (path == null) {
+            _showMessage('The photo picker returned no image.');
+            return;
+          }
+          await _runSettingAction(
+            () => context.read<SettingsNotifier>().saveProfilePhoto(path),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
     }
   }
 
@@ -197,9 +217,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     () => context.read<SettingsNotifier>().setDefaultFilter(value),
   );
 
-  Future<void> _clearPhoto() => _runSettingAction(
-    () => context.read<SettingsNotifier>().clearProfilePhoto(),
-  );
+  Future<void> _clearPhoto() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove profile photo?'),
+        content: const Text('Your saved profile photo will be deleted.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _runSettingAction(
+      () => context.read<SettingsNotifier>().clearProfilePhoto(),
+    );
+  }
 
   Future<void> _runSettingAction(Future<void> Function() action) async {
     try {
@@ -226,15 +266,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
   }
 
-  String _errorMessage(ApiException error) => switch (error) {
-    NoConnectionException() => 'You are offline.',
-    UnauthorizedException(:final message) => message,
-    NotFoundException(:final message) => message,
-    ClientException(:final statusCode, :final message) =>
-      'Error $statusCode: $message',
-    ServerException(:final statusCode) => 'Server error ($statusCode).',
-    BadResponseException(:final message) => message,
-  };
+  String _errorMessage(ApiException error) {
+    if (error is BadResponseException) {
+      developer.log(error.message, name: 'api');
+    }
+    return switch (error) {
+      NoConnectionException() => 'You are offline.',
+      UnauthorizedException(:final message) => message,
+      NotFoundException() => 'This resource is gone — go back and retry.',
+      ClientException(:final statusCode, :final message) =>
+        'Error $statusCode: $message',
+      ServerException(:final statusCode) => 'Server error ($statusCode).',
+      BadResponseException() => 'Unexpected server response. Please try again.',
+    };
+  }
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)

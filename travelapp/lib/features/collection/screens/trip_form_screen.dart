@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:travelapp/core/api/api_exception.dart';
+import 'package:travelapp/core/app_routes.dart';
+import 'package:travelapp/features/auth/state/auth_notifier.dart';
 import 'package:travelapp/features/collection/models/trip.dart';
 import 'package:travelapp/features/collection/models/trip_status.dart';
 import 'package:travelapp/features/collection/state/collection_notifier.dart';
@@ -181,10 +184,10 @@ class _TripFormScreenState extends State<TripFormScreen> {
         decoration: const InputDecoration(labelText: 'Notes'),
         onChanged: (_) => setState(() => _dirty = true),
       ),
-      if (_errorText != null) ...[
+      if (_errorText case final errText?) ...[
         const SizedBox(height: 12),
         Text(
-          _errorText!,
+          errText,
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
       ],
@@ -276,6 +279,16 @@ class _TripFormScreenState extends State<TripFormScreen> {
     if (!mounted) return;
     final err = res.error;
     if (err != null) {
+      if (err is UnauthorizedException) {
+        final auth = context.read<AuthNotifier?>();
+        if (auth != null) {
+          await auth.expireSession();
+        }
+        if (!mounted) return;
+        await Navigator.of(context)
+            .pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+        return;
+      }
       setState(() => _errorText = _errorMessage(err));
       return;
     }
@@ -287,13 +300,18 @@ class _TripFormScreenState extends State<TripFormScreen> {
   String _fmt(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  String _errorMessage(ApiException error) => switch (error) {
-    NoConnectionException() => 'No internet connection.',
-    UnauthorizedException() => 'Session expired.',
-    NotFoundException() => 'Trip not found.',
-    ClientException(:final statusCode, :final message) =>
-      'Error $statusCode: $message',
-    ServerException(:final statusCode) => 'Server error ($statusCode).',
-    BadResponseException(:final message) => 'Bad response: $message',
-  };
+  String _errorMessage(ApiException error) {
+    if (error is BadResponseException) {
+      developer.log(error.message, name: 'api');
+    }
+    return switch (error) {
+      NoConnectionException() => 'No internet connection.',
+      UnauthorizedException() => 'Session expired.',
+      NotFoundException() => 'This trip is gone — go back and refresh.',
+      ClientException(:final statusCode, :final message) =>
+        'Error $statusCode: $message',
+      ServerException(:final statusCode) => 'Server error ($statusCode).',
+      BadResponseException() => 'Unexpected server response. Please try again.',
+    };
+  }
 }

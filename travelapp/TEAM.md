@@ -21,6 +21,7 @@
 | `lib/features/settings/` | Maxim (coordinated with Ratislav) | Ratislav |
 | `test/core/api/`, `test/features/catalogue/`, `test/features/settings/` | Maxim | Ratislav |
 | `test/core/storage/`, `test/features/auth/`, `test/features/collection/` | Ratislav | Maxim |
+| `PROPOSAL.md`, `docs/decisions.md`, `CHANGELOG.md`, `README.md` | Ratislav | Maxim |
 | Release and final submission | Maxim and Ratislav; Maxim coordinates | Each reviews the other's changes |
 
 ## Workflow

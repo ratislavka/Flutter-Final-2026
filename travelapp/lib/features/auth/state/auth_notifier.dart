@@ -61,6 +61,20 @@ class AuthNotifier extends ChangeNotifier {
     }
   }
 
+  Future<void> expireSession() async {
+    try {
+      await _repo.signOut();
+    } on ApiException {
+      // Clear local session state even if remote sign-out cannot be reached.
+    }
+    if (_disposed) return;
+    authenticated = false;
+    error = const UnauthorizedException(
+      'Your session has expired. Please sign in again.',
+    );
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;
