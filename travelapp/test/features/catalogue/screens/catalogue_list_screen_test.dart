@@ -26,4 +26,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Japan'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows gone message on 404 and generic error on BadResponseException',
+    (tester) async {
+      final repository = FakeCountryRepository()
+        ..nextError = const NotFoundException('missing');
+      final notifier = CatalogueNotifier(repository);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<CatalogueNotifier>.value(
+          value: notifier,
+          child: const MaterialApp(home: CatalogueListScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('gone'), findsOneWidget);
+
+      repository.nextError = const BadResponseException('countries.population');
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Something went wrong'), findsOneWidget);
+      expect(find.textContaining('population'), findsNothing);
+    },
+  );
 }
