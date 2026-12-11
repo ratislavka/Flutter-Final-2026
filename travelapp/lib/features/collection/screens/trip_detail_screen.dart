@@ -252,7 +252,7 @@ class TripDetailScreen extends StatelessWidget {
   Future<void> _handleUnauthorized(BuildContext context) async {
     final auth = context.read<AuthNotifier?>();
     if (auth != null) {
-      await auth.signOut();
+      await auth.expireSession();
     }
     if (!context.mounted) return;
     await Navigator.of(context)

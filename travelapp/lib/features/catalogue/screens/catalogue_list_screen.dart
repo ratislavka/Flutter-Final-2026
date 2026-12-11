@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:travelapp/core/api/api_exception.dart';
+import 'package:travelapp/core/app_routes.dart';
 import 'package:travelapp/core/widgets/empty_view.dart';
 import 'package:travelapp/core/widgets/error_view.dart';
 import 'package:travelapp/core/widgets/loading_view.dart';
+import 'package:travelapp/features/auth/state/auth_notifier.dart';
 import 'package:travelapp/features/catalogue/models/country.dart';
 import 'package:travelapp/features/catalogue/screens/country_detail_screen.dart';
 import 'package:travelapp/features/catalogue/state/catalogue_notifier.dart';
@@ -22,6 +25,7 @@ class CatalogueListScreen extends StatefulWidget {
 class _CatalogueListScreenState extends State<CatalogueListScreen> {
   final _searchController = TextEditingController();
   Timer? _debounce;
+  bool _redirectingToLogin = false;
 
   @override
   void initState() {
@@ -41,12 +45,15 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
   @override
   Widget build(BuildContext context) {
     final notifier = context.watch<CatalogueNotifier>();
+    _redirectIfUnauthorized(notifier.error);
     return Scaffold(
       appBar: AppBar(title: const Text('Explore countries')),
       body: Column(
         children: [
           _searchField(),
           if (notifier.isStale) StaleBanner(savedAt: notifier.savedAt),
+          if (notifier.error case final err? when notifier.countries.isNotEmpty)
+            _errorBanner(err, notifier.query),
           if (notifier.loading && notifier.countries.isNotEmpty)
             const LinearProgressIndicator(),
           Expanded(child: _content(notifier)),
@@ -54,6 +61,46 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
       ),
     );
   }
+
+  void _redirectIfUnauthorized(ApiException? error) {
+    if (error is! UnauthorizedException || _redirectingToLogin) return;
+    _redirectingToLogin = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final auth = context.read<AuthNotifier?>();
+      if (auth != null) {
+        await auth.expireSession();
+      }
+      if (!mounted) return;
+      await Navigator.of(context)
+          .pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+    });
+  }
+
+  Widget _errorBanner(ApiException error, String query) => Material(
+    color: Theme.of(context).colorScheme.errorContainer,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _errorMessage(error),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(
+              context.read<CatalogueNotifier>().loadCountries(search: query),
+            ),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _searchField() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -136,36 +183,49 @@ class _CatalogueListScreenState extends State<CatalogueListScreen> {
     itemBuilder: (context, index) => _card(countries[index]),
   );
 
-  Widget _grid(List<Country> countries) => GridView.builder(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(16),
-    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: 440,
-      mainAxisExtent: 94,
-      crossAxisSpacing: 12,
-      mainAxisSpacing: 12,
-    ),
-    itemCount: countries.length,
-    itemBuilder: (context, index) => _card(countries[index]),
-  );
+  Widget _grid(List<Country> countries) {
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    final tileHeight = scale > 1.2 ? 94.0 * scale : 94.0;
+    return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 440,
+        mainAxisExtent: tileHeight,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: countries.length,
+      itemBuilder: (context, index) => _card(countries[index]),
+    );
+  }
 
   Widget _card(Country country) => CountryCard(
     country: country,
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CountryDetailScreen(country: country),
+    onTap: () => unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CountryDetailScreen(country: country),
+        ),
       ),
     ),
   );
 
-  String _errorMessage(ApiException error) => switch (error) {
-    NoConnectionException() =>
-      'You are offline and no saved catalogue is available.',
-    UnauthorizedException() => 'Your session has expired.',
-    NotFoundException() => 'The country catalogue was not found.',
-    ClientException(:final statusCode, :final message) =>
-      'Request failed ($statusCode): $message',
-    ServerException(:final statusCode) => 'Server error ($statusCode).',
-    BadResponseException(:final message) => 'Invalid server response: $message',
-  };
+  String _errorMessage(ApiException error) {
+    if (error is BadResponseException) {
+      developer.log(error.message, name: 'api');
+    }
+    return switch (error) {
+      NoConnectionException() =>
+        'You are offline and no saved catalogue is available.',
+      UnauthorizedException() => 'Your session has expired.',
+      NotFoundException() =>
+        'This country catalogue is gone — go back or retry.',
+      ClientException(:final statusCode, :final message) =>
+        'Request failed ($statusCode): $message',
+      ServerException(:final statusCode) => 'Server error ($statusCode).',
+      BadResponseException() =>
+        'Something went wrong reading the server response.',
+    };
+  }
 }
