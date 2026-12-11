@@ -7,6 +7,7 @@ import 'package:travelapp/core/widgets/empty_view.dart';
 import 'package:travelapp/core/widgets/error_view.dart';
 import 'package:travelapp/core/widgets/loading_view.dart';
 import 'package:travelapp/features/collection/models/trip.dart';
+import 'package:travelapp/features/collection/screens/trip_detail_screen.dart';
 import 'package:travelapp/features/collection/screens/trip_form_screen.dart';
 import 'package:travelapp/features/collection/state/collection_notifier.dart';
 import 'package:travelapp/features/collection/widgets/collection_count_badge.dart';
@@ -89,14 +90,38 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
             : () => unawaited(_openForm()),
       );
     }
-    return RefreshIndicator(
-      onRefresh: () => context.read<CollectionNotifier>().loadTrips(),
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: visibleItems.length,
-        itemBuilder: (context, index) =>
-            _buildRow(visibleItems[index], notifier),
+    return LayoutBuilder(
+      builder: (context, constraints) => RefreshIndicator(
+        onRefresh: () => context.read<CollectionNotifier>().loadTrips(),
+        child: constraints.maxWidth >= 600
+            ? _grid(visibleItems, notifier)
+            : _list(visibleItems, notifier),
       ),
+    );
+  }
+
+  Widget _list(List<Trip> items, CollectionNotifier notifier) =>
+      ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        itemCount: items.length,
+        itemBuilder: (context, index) => _buildRow(items[index], notifier),
+      );
+
+  Widget _grid(List<Trip> items, CollectionNotifier notifier) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final tileHeight = textScale > 1.2 ? 112.0 * textScale : 112.0;
+    return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 460,
+        mainAxisExtent: tileHeight,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) => _buildRow(items[index], notifier),
     );
   }
 
@@ -109,10 +134,16 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: ListTile(
-          onTap: deleting ? null : () => unawaited(_openForm(trip: trip)),
-          title: Text(trip.country),
+          onTap: deleting ? null : () => unawaited(_openDetail(trip)),
+          title: Text(
+            trip.country,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           subtitle: Text(
             '${trip.durationDays}d · \$${trip.budget.toStringAsFixed(0)} · ${trip.status.label}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
           trailing: deleting
               ? const SizedBox(
@@ -126,6 +157,12 @@ class _CollectionListScreenState extends State<CollectionListScreen> {
                 ),
         ),
       ),
+    );
+  }
+
+  Future<void> _openDetail(Trip trip) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => TripDetailScreen(trip: trip)),
     );
   }
 
