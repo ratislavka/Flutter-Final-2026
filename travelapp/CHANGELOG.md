@@ -8,7 +8,7 @@
 - Added 600 px `LayoutBuilder` responsiveness on `CollectionListScreen` and `TripDetailScreen`, large-font-scaled grid extents, and photo removal confirmation dialogs.
 - Enabled `unawaited_futures` and `avoid_print` lints, removed unguarded `!` assertions, and expanded test coverage to 45 offline tests (including auth gate, settings, and trip detail widget tests).
 
-## [1.0.3] — GitHub Release
+## [1.0.3] — First GitHub Release
 
 - Added the REST Countries v5 catalogue, API-side search, pagination, and offline cache fallback.
 - Connected the trip collection to MockAPI CRUD.
